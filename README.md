@@ -27,14 +27,14 @@ SMautofill/
 
 ## How It Works Under the Hood
 
-### 1. Multi-Profile Templates (`Base` + Variants)
-Many multi-page forms share common pages (for example **Page 1** and **Page 3** stay identical), while another page (such as **Page 2**) changes depending on a selected track, plan, or category:
-- Every survey starts with a **`Base (Shared)`** profile where you capture shared pages or fields.
-- You can create any number of named **variant profiles** (e.g. `Track A`, `Track B`, `Track C`) and capture only the page(s) or fields that differ for each variant.
+### 1. Multi-Profile Templates (`Base` + Variants) for Any Survey Length
+Whether a SurveyMonkey form has 1 page or 20 pages, some sections often stay identical across submissions while other pages or specific questions vary depending on a category, track, branch, or scenario:
+- Every survey (`r/...` or `s/...`, isolated automatically per URL) starts with a **`Base (Shared)`** profile where you capture shared pages or common fields.
+- You can create any number of named **variant profiles** (e.g. `Variant A`, `Variant B`, `Category X`) and capture only the page(s) or fields that differ for each one.
 - When you select a variant profile and click **Autofill**:
   - Any field captured inside that variant profile **overrides** `Base`.
-  - Any page or field not overridden in the variant **automatically falls back to `Base`**.
-  - This means you keep the variant profile selected across the entire multi-page survey—shared pages fill from `Base` and conditional pages fill with the variant's answers, without re-capturing shared pages per variant.
+  - Any page or question not overridden in the variant **automatically falls back to `Base`**.
+  - This means you keep the variant profile selected across as many pages as your survey has—shared pages fill from `Base` and branching/conditional pages fill with the variant's answers.
 - When multiple profiles exist for a survey, a profile dropdown also appears directly inside the **floating bar** on the page.
 
 ### 2. Scope, Language & Per-Survey Storage
@@ -55,7 +55,7 @@ Rather than relying solely on dynamic DOM `id` attributes (which may vary across
 - The **matrix row** (`tr`, `.matrix-row`), when applicable.
 - The **option or subfield label** (`<label>`, `aria-label`, `placeholder`), plus `name` / index fallback.
 
-Clicking **Capture** merges fields detected on the current page into the active profile without erasing previously captured pages.
+Clicking **Capture** merges fields detected on the active page into the active profile without erasing other pages. During **Autofill**, a second quick pass also catches same-page conditional questions or *"Other (please specify)"* inputs that appear dynamically after selecting an option.
 
 ### 4. Native + React-Compatible Event Dispatching
 - **Text inputs, numbers, dates, `<textarea>`, and `<select>` (`setNativeValue`):** use the native prototype `value` setter (`HTMLInputElement` / `HTMLTextAreaElement` / `HTMLSelectElement`) and dispatch bubbling `input`, `change`, and `blur` events so form validation registers updates properly. `<select>` controls match by `option.value` or normalized option label text.
@@ -90,12 +90,12 @@ Before reading or filling any element, `isExcludedElement()` skips:
 3. On subsequent runs, click **Autofill** on every page, review the pre-filled values, and advance/submit manually.
 
 ### B. Conditional / Branching Pages (Multi-Profile Workflow)
-Example: Page 1 and Page 3 are always identical, while Page 2 depends on a plan/category:
-1. Keep **`Base (Shared)`** selected and capture **Page 1** and **Page 3** (the shared pages).
-2. Open the extension popup, click **`+ Profile`**, enter a name (e.g. `Plan A`), and click **Create**.
-3. Navigate to **Page 2** for `Plan A`, fill out its answers once, and click **Capture** (the fields are saved only in `Plan A`).
-4. Repeat steps 2–3 for `Plan B`, `Plan C`, etc.
-5. Now select `Plan A` (or `Plan B`) once—either in the popup or directly in the floating bar—and fill the whole survey: Pages 1 and 3 autofill from `Base`, while Page 2 autofills from the active profile.
+Works with surveys of any page count whenever some pages stay the same and others change by case:
+1. Keep **`Base (Shared)`** selected and capture only the **shared pages or fields** as you go through them once.
+2. Open the extension popup, click **`+ Profile`**, enter a name (e.g. `Variant A`), and click **Create**.
+3. On any page whose answers differ for `Variant A`, fill out those answers once and click **Capture** (fields are stored only in `Variant A`).
+4. Repeat steps 2–3 for as many variants as you need (`Variant B`, `Variant C`, etc.).
+5. For future submissions, pick a profile once—either in the popup or directly in the floating bar—and click **Autofill** on every page: shared pages pull from `Base`, while customized pages/fields pull from the active profile.
 
 ### C. Batch Values List (Variable Fields + Fixed Answers)
 If 1, 2, or 3 fields change on every submission (such as a **name**, **code**, or **category**):

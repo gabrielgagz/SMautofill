@@ -54,12 +54,12 @@
 
   function getQuestionText(el) {
     const qContainer = el.closest(
-      '[data-question-id], fieldset, .question-container, .question-fieldset, [role="group"], [role="radiogroup"]'
+      '[data-question-id], [data-testid*="question" i], .sm-question, fieldset, .question-container, .question-fieldset, [role="group"], [role="radiogroup"]'
     );
     if (!qContainer) return '';
 
     const titleEl = qContainer.querySelector(
-      '.question-title-container, .question-title-text, legend, h4, h3, [class*="question-title" i]'
+      '.question-title-container, .question-title-text, [class*="QuestionTitle" i], legend, h4, h3, [class*="question-title" i]'
     );
     if (titleEl && titleEl.textContent) {
       return titleEl.textContent.replace(/\s+/g, ' ').trim().slice(0, 140);
@@ -337,6 +337,81 @@
     };
   }
 
+  function applyFillPass(fieldsMap, currentRecord, t, alreadyFilledKeys) {
+    const descriptors = buildInputDescriptors(t);
+    let filledCount = 0;
+
+    for (const d of descriptors) {
+      if (alreadyFilledKeys.has(d.key)) continue;
+
+      let rule = fieldsMap[d.key];
+      if (!rule && d.name) {
+        rule = Object.values(fieldsMap).find((f) => f.kind === d.kind && f.name && f.name === d.name);
+      }
+      if (!rule) continue;
+
+      if (d.kind === 'radio') {
+        const target =
+          d.elements.find((r) => rule.value && r.value === rule.value) ||
+          d.elements.find((r) => rule.optionLabel && normalize(getOptionOrSubLabel(r)) === normalize(rule.optionLabel));
+        if (target) {
+          setCheckedState(target, true);
+          alreadyFilledKeys.add(d.key);
+          filledCount++;
+        }
+      } else if (d.kind === 'checkbox') {
+        const el = d.elements[0];
+        if (el) {
+          setCheckedState(el, Boolean(rule.checked));
+          alreadyFilledKeys.add(d.key);
+          if (rule.checked) filledCount++;
+        }
+      } else if (d.kind === 'select') {
+        const el = d.elements[0];
+        if (!el) continue;
+
+        let valueToUse = rule.value;
+        if (rule.variableCol && currentRecord) {
+          const colIdx = Number(rule.variableCol) - 1;
+          if (currentRecord[colIdx] !== undefined) {
+            valueToUse = currentRecord[colIdx];
+          }
+        }
+
+        const matchedOpt =
+          Array.from(el.options).find((opt) => opt.value === valueToUse) ||
+          Array.from(el.options).find((opt) => normalize(opt.textContent) === normalize(valueToUse)) ||
+          Array.from(el.options).find((opt) => rule.selectedText && normalize(opt.textContent) === normalize(rule.selectedText));
+
+        if (matchedOpt) {
+          setNativeValue(el, matchedOpt.value);
+          alreadyFilledKeys.add(d.key);
+          filledCount++;
+        }
+      } else {
+        const el = d.elements[0];
+        if (!el) continue;
+
+        let textToUse = rule.value ?? '';
+        if (rule.variableCol) {
+          if (currentRecord) {
+            const colIdx = Number(rule.variableCol) - 1;
+            textToUse = currentRecord[colIdx] ?? '';
+          } else {
+            textToUse = '';
+          }
+        }
+
+        el.focus();
+        setNativeValue(el, textToUse);
+        alreadyFilledKeys.add(d.key);
+        filledCount++;
+      }
+    }
+
+    return filledCount;
+  }
+
   async function fillCurrentPage() {
     const surveyKey = getSurveyKey();
     const { templates, recordsState, uiState } = await loadStorage();
@@ -359,70 +434,12 @@
     const activeIdx = Math.min(Math.max(recordsState.index || 0, 0), Math.max(records.length - 1, 0));
     const currentRecord = records[activeIdx] || null;
 
-    const descriptors = buildInputDescriptors(t);
-    let filledCount = 0;
+    const alreadyFilledKeys = new Set();
+    let filledCount = applyFillPass(fieldsMap, currentRecord, t, alreadyFilledKeys);
 
-    for (const d of descriptors) {
-      let rule = fieldsMap[d.key];
-      if (!rule && d.name) {
-        rule = Object.values(fieldsMap).find((f) => f.kind === d.kind && f.name && f.name === d.name);
-      }
-      if (!rule) continue;
-
-      if (d.kind === 'radio') {
-        const target =
-          d.elements.find((r) => rule.value && r.value === rule.value) ||
-          d.elements.find((r) => rule.optionLabel && normalize(getOptionOrSubLabel(r)) === normalize(rule.optionLabel));
-        if (target) {
-          setCheckedState(target, true);
-          filledCount++;
-        }
-      } else if (d.kind === 'checkbox') {
-        const el = d.elements[0];
-        if (el) {
-          setCheckedState(el, Boolean(rule.checked));
-          if (rule.checked) filledCount++;
-        }
-      } else if (d.kind === 'select') {
-        const el = d.elements[0];
-        if (!el) continue;
-
-        let valueToUse = rule.value;
-        if (rule.variableCol && currentRecord) {
-          const colIdx = Number(rule.variableCol) - 1;
-          if (currentRecord[colIdx] !== undefined) {
-            valueToUse = currentRecord[colIdx];
-          }
-        }
-
-        const matchedOpt =
-          Array.from(el.options).find((opt) => opt.value === valueToUse) ||
-          Array.from(el.options).find((opt) => normalize(opt.textContent) === normalize(valueToUse)) ||
-          Array.from(el.options).find((opt) => rule.selectedText && normalize(opt.textContent) === normalize(rule.selectedText));
-
-        if (matchedOpt) {
-          setNativeValue(el, matchedOpt.value);
-          filledCount++;
-        }
-      } else {
-        const el = d.elements[0];
-        if (!el) continue;
-
-        let textToUse = rule.value ?? '';
-        if (rule.variableCol) {
-          if (currentRecord) {
-            const colIdx = Number(rule.variableCol) - 1;
-            textToUse = currentRecord[colIdx] ?? '';
-          } else {
-            textToUse = '';
-          }
-        }
-
-        el.focus();
-        setNativeValue(el, textToUse);
-        filledCount++;
-      }
-    }
+    // Second pass after a brief delay catches same-page conditional questions or "Other (specify)" inputs
+    await new Promise((resolve) => setTimeout(resolve, 140));
+    filledCount += applyFillPass(fieldsMap, currentRecord, t, alreadyFilledKeys);
 
     return {
       ok: true,

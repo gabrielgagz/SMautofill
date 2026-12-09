@@ -27,14 +27,14 @@ SMautofill/
 
 ## Cómo funciona por dentro
 
-### 1. Plantillas multi-perfil (`Base` + Variantes)
-En muchos formularios largos hay páginas fijas compartidas (por ejemplo la **Página 1** y la **Página 3** son siempre iguales), mientras otra página (como la **Página 2**) cambia según un plan, categoría o condición:
-- Cada encuesta arranca con un perfil **`Base (Compartido)`** pensado para guardar las páginas o campos comunes.
-- Podés crear todos los **perfiles variantes** que necesites (ej. `Plan A`, `Plan B`, `Plan C`) y capturar en cada uno solo la página o los campos que cambian.
-- Cuando elegís una variante y tocás **Autocompletar**:
-  - Todo campo guardado dentro de ese perfil **sobrescribe** a `Base`.
-  - Cualquier página o campo que no hayas redefinido en la variante **hereda automáticamente `Base`**.
-  - Así podés dejar elegido el perfil variante durante todo el recorrido del formulario: las páginas fijas toman las respuestas de `Base` y la página condicional toma las del perfil activo, sin volver a capturar las páginas fijas en cada variante.
+### 1. Plantillas multi-perfil (`Base` + Variantes) para cualquier cantidad de páginas
+Sin importar si una encuesta de SurveyMonkey tiene 1, 5 o 20 páginas, es muy común que ciertas secciones sean siempre iguales y otras páginas o preguntas cambien según una categoría, rama o caso:
+- Cada encuesta (`r/...` o `s/...`, aislada automáticamente por URL) arranca con un perfil **`Base (Compartido)`** donde capturás las páginas o campos comunes.
+- Podés crear todos los **perfiles variantes** que necesites (ej. `Variante A`, `Variante B`, `Categoría X`) y capturar en cada uno únicamente las páginas o respuestas que cambian.
+- Cuando elegís un perfil variante y tocás **Autocompletar**:
+  - Todo campo guardado en esa variante **sobrescribe** a `Base`.
+  - Cualquier página o pregunta que no hayas redefinido en la variante **hereda automáticamente `Base`**.
+  - Así dejás seleccionado el perfil variante durante todo el recorrido de la encuesta: las páginas compartidas toman las respuestas de `Base` y las condicionales toman las del perfil activo, sin volver a capturar lo repetido.
 - Cuando una encuesta tiene más de un perfil, aparece además un selector de perfil directamente dentro de la **barra flotante**.
 
 ### 2. Alcance, idioma y almacenamiento por encuesta
@@ -55,7 +55,7 @@ En lugar de depender solo de atributos `id` dinámicos (que pueden variar entre 
 - La **fila** (en grillas o matrices `tr`, `.matrix-row`).
 - La **etiqueta de la opción o subcampo** (`<label>`, `aria-label`, `placeholder`) y el `name` / índice como respaldo.
 
-Al presionar **Capturar**, los campos detectados en la página actual se **fusionan** dentro del perfil activo sin borrar las páginas ya capturadas.
+Al presionar **Capturar**, los campos detectados en la página actual se **fusionan** dentro del perfil activo sin borrar las otras páginas ya capturadas. Durante **Autocompletar**, una segunda pasada rápida detecta también preguntas condicionales en la misma página o campos *"Otro (especifique)"* que se habilitan dinámicamente al marcar una opción.
 
 ### 4. Simulación de eventos compatibles con HTML clásico y React
 - **Campos de texto, números, fechas, `<textarea>` y `<select>` (`setNativeValue`):** usan el *setter* nativo de `HTMLInputElement` / `HTMLTextAreaElement` / `HTMLSelectElement` y disparan eventos `input`, `change` y `blur` con `bubbles: true` para que la validación del formulario registre los cambios. En `<select>` busca coincidencia por `value` o texto visible normalizado.
@@ -90,12 +90,12 @@ Antes de leer o completar cualquier elemento, `isExcludedElement()` descarta:
 3. En las cargas siguientes, tocá **Autocompletar** en cada página, revisá los datos y avanzá/enviá manualmente.
 
 ### B. Páginas condicionales o variables (Flujo multi-perfil)
-Ejemplo: la página 1 y la página 3 son siempre iguales, pero la página 2 cambia según un plan o categoría:
-1. Con **`Base (Compartido)`** seleccionado, capturá solo las páginas fijas (**Página 1** y **Página 3**).
-2. Abrí el popup de la extensión, tocá **`+ Perfil`**, escribí el nombre (ej. `Plan A`) y apretá **Crear**.
-3. Entrá a la **Página 2** del `Plan A`, completala una vez y apretá **Capturar** (se guarda únicamente dentro de `Plan A`).
-4. Repetí los pasos 2 y 3 para cada variante (`Plan B`, `Plan C`, etc.).
-5. Desde entonces, seleccioná `Plan A` (o `Plan B`) desde la barra flotante o el popup y completá todo el formulario: las páginas 1 y 3 toman `Base` automáticamente y la página 2 toma el perfil elegido.
+Sirve para encuestas de cualquier cantidad de páginas donde parte del formulario es común y parte varía según el caso:
+1. Con **`Base (Compartido)`** seleccionado, capturá una vez solo las **páginas o campos comunes** a medida que los recorrés.
+2. Abrí el popup de la extensión, tocá **`+ Perfil`**, escribí un nombre (ej. `Variante A`) y apretá **Crear**.
+3. En la página o preguntas cuyas respuestas cambian para `Variante A`, completalas una vez y apretá **Capturar** (se guardan únicamente dentro de `Variante A`).
+4. Repetí los pasos 2 y 3 para todas las variantes que necesites (`Variante B`, `Variante C`, etc.).
+5. En adelante, elegí el perfil una sola vez—desde la barra flotante o el popup—y tocá **Autocompletar** en cada página: las comunes heredan `Base` y las personalizadas cargan el perfil activo.
 
 ### C. Lista de valores variables (campos variables + respuestas fijas)
 Si además tenés 1, 2 o 3 datos que cambian en cada envío (por ejemplo un **nombre**, **código** o **categoría**):
