@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>SurveyMonkey Autofill</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px;
+      width: 380px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      font-size: 13px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .title {
+      font-weight: 800;
+      font-size: 14px;
+      color: #0f172a;
+    }
+    .subtitle {
+      font-size: 11px;
+      color: #64748b;
+      margin-top: 2px;
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      shrink: 0;
+    }
+    .badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #ecfdf5;
+      color: #047857;
+      border: 1px solid #a7f3d0;
+      white-space: nowrap;
+    }
+    .lang-switch {
+      display: inline-flex;
+      background: #e2e8f0;
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .lang-btn {
+      border: none;
+      border-radius: 6px;
+      padding: 3px 7px;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      background: transparent;
+      color: #475569;
+    }
+    .lang-btn.active {
+      background: #ffffff;
+      color: #0f172a;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #475569;
+      margin: 0 0 8px 0;
+    }
+    .btn-row {
+      display: flex;
+      gap: 8px;
+    }
+    button {
+      border: none;
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+    button:active { transform: scale(0.98); }
+    .btn-primary {
+      flex: 1;
+      background: #128c7e;
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: #0e7065; }
+    .btn-secondary {
+      flex: 1;
+      background: #f1f5f9;
+      color: #1e293b;
+      border: 1px solid #cbd5e1;
+    }
+    .btn-secondary:hover { background: #e2e8f0; }
+    .btn-sm {
+      padding: 5px 9px;
+      font-size: 11px;
+      border-radius: 7px;
+    }
+    .btn-danger {
+      background: #fff1f2;
+      color: #be123c;
+      border: 1px solid #fecdd3;
+    }
+    .btn-danger:hover { background: #ffe4e6; }
+    .status {
+      margin-top: 8px;
+      font-size: 11px;
+      color: #334155;
+      background: #f1f5f9;
+      border-radius: 8px;
+      padding: 7px 9px;
+      line-height: 1.4;
+      display: none;
+    }
+    .status.visible { display: block; }
+    .status.ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .status.err { background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; }
+    textarea {
+      width: 100%;
+      min-height: 76px;
+      padding: 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 12px;
+      resize: vertical;
+      color: #0f172a;
+    }
+    textarea:focus {
+      outline: none;
+      border-color: #128c7e;
+    }
+    .helper {
+      font-size: 11px;
+      color: #64748b;
+      margin: 6px 0 8px 0;
+      line-height: 1.35;
+    }
+    .fields-list {
+      max-height: 160px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .field-item {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 7px 8px;
+      background: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .field-info {
+      min-width: 0;
+      flex: 1;
+    }
+    .field-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #1e293b;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .field-val {
+      font-size: 11px;
+      color: #475569;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .var-select {
+      font-size: 11px;
+      padding: 3px 5px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #0f172a;
+    }
+    .record-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #e2e8f0;
+    }
+    .record-current {
+      font-size: 11px;
+      font-weight: 700;
+      color: #0f172a;
+      text-align: center;
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="title">SurveyMonkey Autofill</div>
+      <div class="subtitle" id="surveyPath">Open a SurveyMonkey form</div>
+    </div>
+    <div class="header-right">
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button id="langEn" class="lang-btn" type="button">EN</button>
+        <button id="langEs" class="lang-btn" type="button">ES</button>
+      </div>
+      <span class="badge">Local · MV3</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <p class="card-title" id="secTemplateTitle">1. Current page template</p>
+    <div class="btn-row">
+      <button id="btnCapture" class="btn-secondary" type="button">Capture answers</button>
+      <button id="btnFill" class="btn-primary" type="button">Autofill</button>
+    </div>
+    <div id="statusMsg" class="status"></div>
+    <p class="helper" id="templateHelper">
+      Fill out the page manually once and click <strong>Capture answers</strong>. On subsequent entries click <strong>Autofill</strong> and review before advancing or submitting.
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="card-title" id="secRecordsTitle">2. Batch values list (optional)</p>
+    <textarea id="recordsInput"></textarea>
+    <div class="record-nav">
+      <button id="btnPrevRecord" class="btn-secondary btn-sm" type="button">◀</button>
+      <div class="record-current" id="recordCurrent">No list loaded</div>
+      <button id="btnNextRecord" class="btn-secondary btn-sm" type="button">▶</button>
+      <button id="btnSaveRecords" class="btn-primary btn-sm" type="button">Save</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+      <p class="card-title" style="margin:0;"><span id="secFieldsLabel">3. Saved fields</span> (<span id="fieldsCount">0</span>)</p>
+      <div style="display:flex;gap:6px;">
+        <button id="btnToggleBar" class="btn-secondary btn-sm" type="button">Floating bar</button>
+        <button id="btnClearTemplate" class="btn-danger btn-sm" type="button">Clear</button>
+      </div>
+    </div>
+    <div id="fieldsList" class="fields-list"></div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

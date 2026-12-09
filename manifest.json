@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "SurveyMonkey Autofill",
+  "version": "1.0.0",
+  "description": "Capture repetitive SurveyMonkey form answers as templates and autofill inputs, checkboxes, radios, and selects locally without auto-submitting.",
+  "incognito": "spanning",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://*.surveymonkey.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "SurveyMonkey Autofill"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.surveymonkey.com/r/*",
+        "https://*.surveymonkey.com/s/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
