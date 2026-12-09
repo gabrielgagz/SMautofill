@@ -616,8 +616,8 @@
 
     const lang = getLang(uiState);
     const t = I18N[lang];
-    barRefs.shadow.getElementById('smFill').textContent = t.fillBtn;
-    barRefs.shadow.getElementById('smCap').textContent = t.capBtn;
+    barRefs.shadow.getElementById('smFill').textContent = t.btnFill;
+    barRefs.shadow.getElementById('smCap').textContent = t.btnCapture;
     barRefs.shadow.getElementById('smHide').title = t.hideTitle;
 
     const surveyKey = getSurveyKey();
