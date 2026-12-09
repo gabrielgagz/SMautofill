@@ -10,8 +10,15 @@
   const I18N = {
     en: {
       baseProfileName: 'Base (Shared)',
-      noSurveySubtitle: 'Open a surveymonkey.com form to capture or fill',
+      noSurveySubtitle: 'No active SurveyMonkey tab — viewing saved templates',
       surveyPrefix: (key) => `Survey: ${key}`,
+      savedSurveyPrefix: 'Saved survey:',
+      noSavedSurveys: 'Open a surveymonkey.com form to capture or fill',
+      btnExport: 'Export',
+      btnImport: 'Import',
+      exportedOk: 'Backup JSON exported.',
+      importedOk: (n) => `Imported ${n} survey template(s) successfully.`,
+      invalidJson: 'Invalid backup JSON file.',
       openSurveyFirst: 'Open a SurveyMonkey form first.',
       reloadTab: 'Reload the survey tab to activate the extension.',
       secTemplateTitle: '1. Profile & current page template',
@@ -57,8 +64,15 @@
     },
     es: {
       baseProfileName: 'Base (Compartido)',
-      noSurveySubtitle: 'Abrí surveymonkey.com para capturar o llenar',
+      noSurveySubtitle: 'Sin pestaña de SurveyMonkey activa — viendo guardadas',
       surveyPrefix: (key) => `Encuesta: ${key}`,
+      savedSurveyPrefix: 'Encuesta guardada:',
+      noSavedSurveys: 'Abrí surveymonkey.com para capturar o llenar',
+      btnExport: 'Exportar',
+      btnImport: 'Importar',
+      exportedOk: 'Respaldo JSON exportado.',
+      importedOk: (n) => `Se importaron ${n} encuesta(s) correctamente.`,
+      invalidJson: 'Archivo de respaldo JSON inválido.',
       openSurveyFirst: 'Abrí una encuesta de SurveyMonkey primero.',
       reloadTab: 'Recargá la pestaña de la encuesta para activar la extensión.',
       secTemplateTitle: '1. Perfil y plantilla actual',
@@ -103,6 +117,31 @@
       defaultText: (i) => `Texto ${i}`
     }
   };
+
+  function extractSurveyKeyFromUrl(urlStr) {
+    try {
+      const parsed = new URL(urlStr, 'https://www.surveymonkey.com');
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      const markerIdx = parts.findIndex((p) => p === 'r' || p === 's');
+      if (markerIdx !== -1 && parts[markerIdx + 1]) {
+        return `${parts[markerIdx]}/${parts[markerIdx + 1]}`;
+      }
+      if (parts.length >= 2) {
+        return `${parts[0]}/${parts[1]}`;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  function cleanSurveyTitle(title) {
+    return String(title || '')
+      .replace(/\s*\|\s*SurveyMonkey.*$/i, '')
+      .replace(/\s*-\s*SurveyMonkey.*$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
 
   function getLang(uiState) {
     if (uiState?.lang === 'es' || uiState?.lang === 'en') return uiState.lang;
@@ -212,6 +251,8 @@
     getLang,
     parseRecordRows,
     slugifyProfileId,
+    extractSurveyKeyFromUrl,
+    cleanSurveyTitle,
     normalizeSurveyTemplate,
     getMergedFields
   };

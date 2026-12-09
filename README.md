@@ -41,9 +41,10 @@ Whether a SurveyMonkey form has 1 page or 20 pages, some sections often stay ide
 - The content script (`content.js`) only runs on URLs matching:
   - `https://*.surveymonkey.com/r/*`
   - `https://*.surveymonkey.com/s/*`
-- Each survey is keyed by the first two segments of its pathname (`getSurveyKey()`, e.g. `r/SURVEY_CODE`), keeping templates and profiles for different surveys isolated.
+- Each survey is keyed cleanly from its URL (`r/SURVEY_CODE` or `s/SURVEY_CODE`), preserving the same key across multi-page redirects (e.g. `/r/?sm=...`) via canonical metadata, `sessionStorage`, referrer, and survey title matching.
 - `manifest.json` uses `"incognito": "spanning"`, allowing templates, profiles, batch lists, and UI preferences in `chrome.storage.local` to be shared across normal and Incognito windows once allowed in Chrome.
 - The extension UI supports **English (`EN`)** and **Spanish (`ES`)**, defaulting to your browser language or selectable from the popup header (updating both the popup and the floating bar immediately).
+- You can **Export / Import JSON** backups directly from the popup to keep your templates, profiles, and batch lists across browsers or devices, and view/manage any saved survey even when no SurveyMonkey tab is open.
 - Keys stored in `chrome.storage.local`:
   - `sm_autofill_templates_v1`: per-survey `activeProfile` and `profiles` map (`base` + user-created variants).
   - `sm_autofill_records_v1`: raw batch values text and active row index (`index`).

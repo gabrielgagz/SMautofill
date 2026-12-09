@@ -127,6 +127,15 @@
       outline: none;
       border-color: #128c7e;
     }
+    .saved-survey-row {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .saved-survey-row.visible {
+      display: flex;
+    }
     .btn-row {
       display: flex;
       gap: 8px;
@@ -296,6 +305,10 @@
     </div>
   </div>
 
+  <div id="savedSurveyRow" class="saved-survey-row">
+    <select id="savedSurveySelect" class="profile-select"></select>
+  </div>
+
   <div class="card">
     <p class="card-title" id="secTemplateTitle">1. Profile &amp; current page template</p>
     <div class="profile-row">
@@ -328,14 +341,19 @@
   </div>
 
   <div class="card">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:6px;">
       <p class="card-title" style="margin:0;"><span id="secFieldsLabel">3. Active fields</span> (<span id="fieldsCount">0</span>)</p>
-      <div style="display:flex;gap:6px;">
+      <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
         <button id="btnToggleBar" class="btn-secondary btn-sm" type="button">Floating bar</button>
         <button id="btnClearTemplate" class="btn-danger btn-sm" type="button">Clear profile</button>
       </div>
     </div>
     <div id="fieldsList" class="fields-list"></div>
+    <div style="display:flex;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0;">
+      <button id="btnExport" class="btn-secondary btn-sm" style="flex:1;" type="button">Export</button>
+      <button id="btnImport" class="btn-secondary btn-sm" style="flex:1;" type="button">Import</button>
+      <input id="importFileInput" type="file" accept=".json,application/json" style="display:none;" />
+    </div>
   </div>
 
   <script src="shared.js"></script>

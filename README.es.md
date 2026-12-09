@@ -44,6 +44,7 @@ Sin importar si una encuesta de SurveyMonkey tiene 1, 5 o 20 páginas, es muy co
 - Cada encuesta se identifica por los primeros dos segmentos de su ruta (`getSurveyKey()`, por ejemplo `r/CODIGO_ENCUESTA`), manteniendo separados los perfiles y plantillas de cada formulario.
 - `manifest.json` usa `"incognito": "spanning"`, lo que permite compartir plantillas, perfiles, listas de valores y preferencias guardadas en `chrome.storage.local` entre pestañas normales y de incógnito (una vez habilitado en Chrome).
 - La interfaz soporta **Inglés (`EN`)** y **Español (`ES`)**, tomando por defecto el idioma del navegador o permitiendo cambiarlo desde el encabezado del popup (actualizando tanto el popup como la barra flotante en tiempo real).
+- Podés **Exportar / Importar respaldos JSON** directamente desde el popup para conservar o trasladar tus plantillas, perfiles y listas de valores entre perfiles o computadoras, y consultar o editar encuestas guardadas incluso cuando no tenés una pestaña de SurveyMonkey abierta.
 - Claves utilizadas en `chrome.storage.local`:
   - `sm_autofill_templates_v1`: `activeProfile` por encuesta y diccionario `profiles` (`base` + variantes creadas).
   - `sm_autofill_records_v1`: texto crudo de la lista de valores variables e índice activo (`index`).

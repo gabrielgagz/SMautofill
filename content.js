@@ -5,11 +5,14 @@
     I18N,
     getLang,
     parseRecordRows,
+    extractSurveyKeyFromUrl,
+    cleanSurveyTitle,
     normalizeSurveyTemplate,
     getMergedFields
   } = window.SMAutofillShared;
 
   const BAR_HOST_ID = 'sm-autofill-host';
+  const SESSION_SURVEY_KEY = 'sm_autofill_active_survey_key';
 
   const normalize = (str) =>
     String(str || '')
@@ -19,10 +22,59 @@
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '');
 
-  const getSurveyKey = () => {
+  function resolveSurveyKey(templatesMap = {}) {
+    const direct = extractSurveyKeyFromUrl(location.href);
+    if (direct) {
+      try {
+        sessionStorage.setItem(SESSION_SURVEY_KEY, direct);
+      } catch {
+        // ignore sessionStorage restriction
+      }
+      return direct;
+    }
+
+    const metaUrl =
+      document.querySelector('link[rel="canonical"]')?.href ||
+      document.querySelector('meta[property="og:url"]')?.content ||
+      '';
+    const fromMeta = extractSurveyKeyFromUrl(metaUrl);
+    if (fromMeta) {
+      try {
+        sessionStorage.setItem(SESSION_SURVEY_KEY, fromMeta);
+      } catch {
+        // ignore
+      }
+      return fromMeta;
+    }
+
+    try {
+      const fromSession = sessionStorage.getItem(SESSION_SURVEY_KEY);
+      if (fromSession) return fromSession;
+    } catch {
+      // ignore
+    }
+
+    const fromReferrer = extractSurveyKeyFromUrl(document.referrer);
+    if (fromReferrer) {
+      try {
+        sessionStorage.setItem(SESSION_SURVEY_KEY, fromReferrer);
+      } catch {
+        // ignore
+      }
+      return fromReferrer;
+    }
+
+    const pageTitle = cleanSurveyTitle(document.title);
+    if (pageTitle) {
+      const matched = Object.values(templatesMap).find(
+        (tpl) => tpl?.surveyKey && cleanSurveyTitle(tpl.surveyTitle) === pageTitle
+      );
+      if (matched?.surveyKey) return matched.surveyKey;
+    }
+
     const parts = location.pathname.split('/').filter(Boolean);
-    return parts.slice(0, 2).join('/') || location.pathname;
-  };
+    return parts.slice(0, 2).join('/') || location.pathname || 'surveymonkey';
+  }
 
   function isExcludedElement(el) {
     if (!el || el.disabled || el.readOnly) return true;
@@ -97,7 +149,9 @@
     );
 
     const descriptors = [];
-    const seenRadioGroupKeys = new Set();
+    const seenRadioInputs = new Set();
+    const radioCounterByGroup = new Map();
+    const checkboxCounterByGroup = new Map();
     const textCounterByGroup = new Map();
 
     for (const el of elements) {
@@ -109,16 +163,19 @@
       const baseScope = `${normalize(questionText)}||${normalize(rowText)}`;
 
       if (type === 'radio') {
-        const groupIdentity = el.name ? `name:${el.name}` : `scope:${baseScope}`;
-        const key = `radio::${baseScope}::${groupIdentity}`;
-        if (seenRadioGroupKeys.has(key)) continue;
-        seenRadioGroupKeys.add(key);
+        if (seenRadioInputs.has(el)) continue;
 
         const groupRadios = el.name
           ? Array.from(document.querySelectorAll(`input[type="radio"][name="${CSS.escape(el.name)}"]`)).filter(
               (r) => !isExcludedElement(r)
             )
           : [el];
+        groupRadios.forEach((r) => seenRadioInputs.add(r));
+
+        const rCount = radioCounterByGroup.get(baseScope) || 0;
+        radioCounterByGroup.set(baseScope, rCount + 1);
+        const stableId = baseScope !== '||' ? rCount : (el.name || rCount);
+        const key = `radio::${baseScope}::${stableId}`;
 
         const checkedRadio = groupRadios.find((r) => r.checked) || null;
         descriptors.push({
@@ -137,7 +194,9 @@
       }
 
       if (type === 'checkbox') {
-        const cbIdentity = `${normalize(optLabel)}||${normalize(el.value)}||${el.name || ''}`;
+        const cbCount = checkboxCounterByGroup.get(baseScope) || 0;
+        checkboxCounterByGroup.set(baseScope, cbCount + 1);
+        const cbIdentity = normalize(optLabel) || normalize(el.value) || el.name || cbCount;
         const key = `checkbox::${baseScope}::${cbIdentity}`;
         descriptors.push({
           key,
@@ -249,11 +308,12 @@
   }
 
   async function captureCurrentPage() {
-    const surveyKey = getSurveyKey();
     const { templates, uiState } = await loadStorage();
+    const surveyKey = resolveSurveyKey(templates);
     const lang = getLang(uiState);
     const t = I18N[lang];
     const surveyTpl = normalizeSurveyTemplate(templates[surveyKey], surveyKey, lang);
+    surveyTpl.surveyTitle = cleanSurveyTitle(document.title) || surveyTpl.surveyTitle || '';
     const profileId = surveyTpl.activeProfile;
     const profile = surveyTpl.profiles[profileId];
     const baseFields = surveyTpl.profiles[BASE_PROFILE_ID]?.fields || {};
@@ -348,6 +408,10 @@
       if (!rule && d.name) {
         rule = Object.values(fieldsMap).find((f) => f.kind === d.kind && f.name && f.name === d.name);
       }
+      if (!rule && d.label) {
+        const normLabel = normalize(d.label);
+        rule = Object.values(fieldsMap).find((f) => f.kind === d.kind && normalize(f.label) === normLabel);
+      }
       if (!rule) continue;
 
       if (d.kind === 'radio') {
@@ -413,8 +477,8 @@
   }
 
   async function fillCurrentPage() {
-    const surveyKey = getSurveyKey();
     const { templates, recordsState, uiState } = await loadStorage();
+    const surveyKey = resolveSurveyKey(templates);
     const lang = getLang(uiState);
     const t = I18N[lang];
     const surveyTpl = normalizeSurveyTemplate(templates[surveyKey], surveyKey, lang);
@@ -573,8 +637,8 @@
     });
 
     shadow.getElementById('smProfileSelect').addEventListener('change', async (e) => {
-      const surveyKey = getSurveyKey();
       const { templates, uiState } = await loadStorage();
+      const surveyKey = resolveSurveyKey(templates);
       const lang = getLang(uiState);
       const surveyTpl = normalizeSurveyTemplate(templates[surveyKey], surveyKey, lang);
       if (surveyTpl.profiles[e.target.value]) {
@@ -620,7 +684,7 @@
     barRefs.shadow.getElementById('smCap').textContent = t.btnCapture;
     barRefs.shadow.getElementById('smHide').title = t.hideTitle;
 
-    const surveyKey = getSurveyKey();
+    const surveyKey = resolveSurveyKey(templates);
     const surveyTpl = normalizeSurveyTemplate(templates[surveyKey], surveyKey, lang);
     const profileList = Object.values(surveyTpl.profiles);
     const profileRow = barRefs.shadow.getElementById('smProfileRow');
@@ -655,10 +719,12 @@
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type === 'SM_GET_INFO') {
-      sendResponse({
-        ok: true,
-        surveyKey: getSurveyKey(),
-        title: document.title
+      loadStorage().then(({ templates }) => {
+        sendResponse({
+          ok: true,
+          surveyKey: resolveSurveyKey(templates),
+          title: document.title
+        });
       });
       return true;
     }
@@ -676,6 +742,9 @@
   chrome.storage.onChanged.addListener(() => {
     refreshFloatingBar();
   });
+
+  window.addEventListener('popstate', refreshFloatingBar);
+  window.addEventListener('hashchange', refreshFloatingBar);
 
   refreshFloatingBar();
 })();
