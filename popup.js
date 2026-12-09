@@ -1,70 +1,20 @@
-const STORAGE_KEY_TEMPLATES = 'sm_autofill_templates_v1';
-const STORAGE_KEY_RECORDS = 'sm_autofill_records_v1';
-const STORAGE_KEY_UI = 'sm_autofill_ui_v1';
-
-const I18N = {
-  en: {
-    noSurveySubtitle: 'Open a surveymonkey.com form to capture or fill',
-    surveyPrefix: (key) => `Survey: ${key}`,
-    openSurveyFirst: 'Open a SurveyMonkey form first.',
-    reloadTab: 'Reload the survey tab to activate the extension.',
-    secTemplateTitle: '1. Current page template',
-    btnCapture: 'Capture answers',
-    btnFill: 'Autofill',
-    templateHelper: 'Fill out the page manually once and click <strong>Capture answers</strong>. On subsequent entries click <strong>Autofill</strong> and review before advancing or submitting.',
-    secRecordsTitle: '2. Batch values list (optional)',
-    recordsPlaceholder: 'One entry per line. Separate multiple values per row with semicolons (;). E.g.:\nEntry A;Value 1\nEntry B;Value 2',
-    btnSave: 'Save',
-    noListLoaded: 'No list loaded',
-    recordCounter: (idx, total, label) => `Item ${idx}/${total}: ${label}`,
-    secFieldsLabel: '3. Saved fields',
-    btnToggleBar: 'Floating bar',
-    btnClear: 'Clear',
-    noFieldsYet: 'No captured fields for this survey yet.',
-    checkedText: (opt) => `☑ ${opt || 'Checked'}`,
-    uncheckedText: '☐ Unchecked',
-    colValueText: (col) => `[List column ${col}]`,
-    optFixed: 'Fixed',
-    optCol: (n) => `Col ${n}`,
-    capturedOk: (n, total) => `Saved ${n} field(s) on this page (total: ${total}).`,
-    recordsSaved: 'Values list saved.',
-    barOn: 'Floating bar enabled.',
-    barOff: 'Floating bar hidden.',
-    templateCleared: 'Template cleared for this survey.'
-  },
-  es: {
-    noSurveySubtitle: 'Abrí surveymonkey.com para capturar o llenar',
-    surveyPrefix: (key) => `Encuesta: ${key}`,
-    openSurveyFirst: 'Abrí una encuesta de SurveyMonkey primero.',
-    reloadTab: 'Recargá la pestaña de la encuesta para activar la extensión.',
-    secTemplateTitle: '1. Plantilla de la página actual',
-    btnCapture: 'Capturar respuestas',
-    btnFill: 'Autocompletar',
-    templateHelper: 'Completá una vez la página manualmente y tocá <strong>Capturar respuestas</strong>. En los envíos siguientes usá <strong>Autocompletar</strong> y revisá antes de avanzar o enviar.',
-    secRecordsTitle: '2. Lista de valores variables (opcional)',
-    recordsPlaceholder: 'Un registro por línea. Si hay más de un dato por fila, separalos con punto y coma (;). Ej:\nRegistro A;Valor 1\nRegistro B;Valor 2',
-    btnSave: 'Guardar',
-    noListLoaded: 'Sin lista cargada',
-    recordCounter: (idx, total, label) => `Registro ${idx}/${total}: ${label}`,
-    secFieldsLabel: '3. Campos guardados',
-    btnToggleBar: 'Barra flotante',
-    btnClear: 'Limpiar',
-    noFieldsYet: 'Todavía no capturaste campos para esta encuesta.',
-    checkedText: (opt) => `☑ ${opt || 'Marcado'}`,
-    uncheckedText: '☐ Sin marcar',
-    colValueText: (col) => `[Columna ${col} de lista]`,
-    optFixed: 'Fijo',
-    optCol: (n) => `Col ${n}`,
-    capturedOk: (n, total) => `Guardados ${n} campo(s) de esta página (total acumulado: ${total}).`,
-    recordsSaved: 'Lista de valores guardada.',
-    barOn: 'Barra flotante activada.',
-    barOff: 'Barra flotante oculta.',
-    templateCleared: 'Plantilla eliminada para esta encuesta.'
-  }
-};
+const {
+  BASE_PROFILE_ID,
+  STORAGE_KEYS,
+  I18N,
+  getLang,
+  parseRecordRows,
+  slugifyProfileId,
+  normalizeSurveyTemplate,
+  getMergedFields
+} = window.SMAutofillShared;
 
 const surveyPathEl = document.getElementById('surveyPath');
 const statusMsgEl = document.getElementById('statusMsg');
+const profileSelectEl = document.getElementById('profileSelect');
+const newProfileRowEl = document.getElementById('newProfileRow');
+const newProfileNameEl = document.getElementById('newProfileName');
+const btnDeleteProfileEl = document.getElementById('btnDeleteProfile');
 const recordsInputEl = document.getElementById('recordsInput');
 const recordCurrentEl = document.getElementById('recordCurrent');
 const fieldsCountEl = document.getElementById('fieldsCount');
@@ -74,7 +24,7 @@ const langEsBtn = document.getElementById('langEs');
 
 let activeTabId = null;
 let currentSurveyKey = null;
-let currentLang = navigator.language?.toLowerCase().startsWith('es') ? 'es' : 'en';
+let currentLang = getLang(null);
 
 function t() {
   return I18N[currentLang] || I18N.en;
@@ -83,14 +33,6 @@ function t() {
 function setStatus(text, type = '') {
   statusMsgEl.textContent = text;
   statusMsgEl.className = `status visible ${type}`.trim();
-}
-
-function parseRecordRows(raw) {
-  return String(raw || '')
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => line.split(';').map((col) => col.trim()));
 }
 
 async function getActiveSurveyTab() {
@@ -125,6 +67,11 @@ function applyStaticTexts() {
     : dict.noSurveySubtitle;
 
   document.getElementById('secTemplateTitle').textContent = dict.secTemplateTitle;
+  newProfileNameEl.placeholder = dict.profilePlaceholder;
+  document.getElementById('btnAddProfile').textContent = dict.btnAddProfile;
+  document.getElementById('btnCreateProfile').textContent = dict.btnCreateProfile;
+  document.getElementById('btnCancelProfile').textContent = dict.btnCancelProfile;
+  btnDeleteProfileEl.title = dict.btnDeleteProfile;
   document.getElementById('btnCapture').textContent = dict.btnCapture;
   document.getElementById('btnFill').textContent = dict.btnFill;
   document.getElementById('templateHelper').innerHTML = dict.templateHelper;
@@ -138,20 +85,18 @@ function applyStaticTexts() {
 
 async function renderState() {
   const data = await chrome.storage.local.get([
-    STORAGE_KEY_TEMPLATES,
-    STORAGE_KEY_RECORDS,
-    STORAGE_KEY_UI
+    STORAGE_KEYS.TEMPLATES,
+    STORAGE_KEYS.RECORDS,
+    STORAGE_KEYS.UI
   ]);
 
-  const uiState = data[STORAGE_KEY_UI] || {};
-  if (uiState.lang === 'en' || uiState.lang === 'es') {
-    currentLang = uiState.lang;
-  }
+  const uiState = data[STORAGE_KEYS.UI] || {};
+  currentLang = getLang(uiState);
   applyStaticTexts();
 
   const dict = t();
-  const templates = data[STORAGE_KEY_TEMPLATES] || {};
-  const recordsState = data[STORAGE_KEY_RECORDS] || { raw: '', index: 0 };
+  const templates = data[STORAGE_KEYS.TEMPLATES] || {};
+  const recordsState = data[STORAGE_KEYS.RECORDS] || { raw: '', index: 0 };
   const rows = parseRecordRows(recordsState.raw);
 
   recordsInputEl.value = recordsState.raw || '';
@@ -162,8 +107,23 @@ async function renderState() {
     recordCurrentEl.textContent = dict.noListLoaded;
   }
 
-  const tpl = currentSurveyKey ? templates[currentSurveyKey] : null;
-  const fields = tpl?.fields ? Object.values(tpl.fields) : [];
+  const surveyKey = currentSurveyKey || '_default';
+  const surveyTpl = normalizeSurveyTemplate(templates[surveyKey], surveyKey, currentLang);
+  const profiles = Object.values(surveyTpl.profiles);
+
+  profileSelectEl.innerHTML = '';
+  for (const prof of profiles) {
+    const opt = document.createElement('option');
+    opt.value = prof.id;
+    opt.textContent = prof.name;
+    profileSelectEl.appendChild(opt);
+  }
+  profileSelectEl.value = surveyTpl.activeProfile;
+  profileSelectEl.disabled = !currentSurveyKey;
+  btnDeleteProfileEl.disabled = !currentSurveyKey || surveyTpl.activeProfile === BASE_PROFILE_ID;
+
+  const mergedFields = currentSurveyKey ? getMergedFields(surveyTpl, surveyTpl.activeProfile) : {};
+  const fields = Object.values(mergedFields);
   fieldsCountEl.textContent = String(fields.length);
 
   if (fields.length === 0) {
@@ -179,10 +139,21 @@ async function renderState() {
     const info = document.createElement('div');
     info.className = 'field-info';
 
+    const lblRow = document.createElement('div');
+    lblRow.className = 'field-label-row';
+
     const lbl = document.createElement('div');
     lbl.className = 'field-label';
     lbl.textContent = field.label || field.key;
     lbl.title = field.label || field.key;
+    lblRow.appendChild(lbl);
+
+    if (field._inherited) {
+      const tag = document.createElement('span');
+      tag.className = 'inherited-tag';
+      tag.textContent = dict.inheritedTag;
+      lblRow.appendChild(tag);
+    }
 
     const val = document.createElement('div');
     val.className = 'field-val';
@@ -196,7 +167,7 @@ async function renderState() {
       val.textContent = field.variableCol ? dict.colValueText(field.variableCol) : `"${field.value}"`;
     }
 
-    info.appendChild(lbl);
+    info.appendChild(lblRow);
     info.appendChild(val);
     item.appendChild(info);
 
@@ -211,11 +182,14 @@ async function renderState() {
       `;
       sel.value = field.variableCol || '';
       sel.addEventListener('change', async () => {
-        const latest = await chrome.storage.local.get(STORAGE_KEY_TEMPLATES);
-        const all = latest[STORAGE_KEY_TEMPLATES] || {};
-        if (all[currentSurveyKey]?.fields?.[field.key]) {
-          all[currentSurveyKey].fields[field.key].variableCol = sel.value;
-          await chrome.storage.local.set({ [STORAGE_KEY_TEMPLATES]: all });
+        const latest = await chrome.storage.local.get(STORAGE_KEYS.TEMPLATES);
+        const all = latest[STORAGE_KEYS.TEMPLATES] || {};
+        const tpl = normalizeSurveyTemplate(all[currentSurveyKey], currentSurveyKey, currentLang);
+        const ownerId = field._ownerProfile || tpl.activeProfile;
+        if (tpl.profiles[ownerId]?.fields?.[field.key]) {
+          tpl.profiles[ownerId].fields[field.key].variableCol = sel.value;
+          all[currentSurveyKey] = tpl;
+          await chrome.storage.local.set({ [STORAGE_KEYS.TEMPLATES]: all });
           renderState();
         }
       });
@@ -228,10 +202,10 @@ async function renderState() {
 
 async function setLanguage(lang) {
   currentLang = lang;
-  const data = await chrome.storage.local.get(STORAGE_KEY_UI);
-  const current = data[STORAGE_KEY_UI] || { showFloatingBar: true };
+  const data = await chrome.storage.local.get(STORAGE_KEYS.UI);
+  const current = data[STORAGE_KEYS.UI] || { showFloatingBar: true };
   await chrome.storage.local.set({
-    [STORAGE_KEY_UI]: { ...current, lang }
+    [STORAGE_KEYS.UI]: { ...current, lang }
   });
   await renderState();
 }
@@ -239,10 +213,94 @@ async function setLanguage(lang) {
 langEnBtn.addEventListener('click', () => setLanguage('en'));
 langEsBtn.addEventListener('click', () => setLanguage('es'));
 
+profileSelectEl.addEventListener('change', async () => {
+  if (!currentSurveyKey) return;
+  const data = await chrome.storage.local.get(STORAGE_KEYS.TEMPLATES);
+  const templates = data[STORAGE_KEYS.TEMPLATES] || {};
+  const tpl = normalizeSurveyTemplate(templates[currentSurveyKey], currentSurveyKey, currentLang);
+  if (tpl.profiles[profileSelectEl.value]) {
+    tpl.activeProfile = profileSelectEl.value;
+    templates[currentSurveyKey] = tpl;
+    await chrome.storage.local.set({ [STORAGE_KEYS.TEMPLATES]: templates });
+    await renderState();
+  }
+});
+
+document.getElementById('btnAddProfile').addEventListener('click', () => {
+  newProfileRowEl.classList.add('visible');
+  newProfileNameEl.value = '';
+  newProfileNameEl.focus();
+});
+
+document.getElementById('btnCancelProfile').addEventListener('click', () => {
+  newProfileRowEl.classList.remove('visible');
+});
+
+async function createProfile() {
+  if (!currentSurveyKey) {
+    setStatus(t().openSurveyFirst, 'err');
+    return;
+  }
+  const name = newProfileNameEl.value.trim();
+  if (!name) {
+    setStatus(t().profileNameRequired, 'err');
+    return;
+  }
+
+  const data = await chrome.storage.local.get(STORAGE_KEYS.TEMPLATES);
+  const templates = data[STORAGE_KEYS.TEMPLATES] || {};
+  const tpl = normalizeSurveyTemplate(templates[currentSurveyKey], currentSurveyKey, currentLang);
+
+  let id = slugifyProfileId(name);
+  if (id === BASE_PROFILE_ID || tpl.profiles[id]) {
+    id = `${id}_${Date.now().toString(36)}`;
+  }
+
+  tpl.profiles[id] = {
+    id,
+    name,
+    updatedAt: new Date().toISOString(),
+    fields: {}
+  };
+  tpl.activeProfile = id;
+  templates[currentSurveyKey] = tpl;
+
+  await chrome.storage.local.set({ [STORAGE_KEYS.TEMPLATES]: templates });
+  newProfileRowEl.classList.remove('visible');
+  setStatus(t().profileCreated(name), 'ok');
+  await renderState();
+}
+
+document.getElementById('btnCreateProfile').addEventListener('click', createProfile);
+newProfileNameEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    createProfile();
+  }
+});
+
+btnDeleteProfileEl.addEventListener('click', async () => {
+  if (!currentSurveyKey) return;
+  const data = await chrome.storage.local.get(STORAGE_KEYS.TEMPLATES);
+  const templates = data[STORAGE_KEYS.TEMPLATES] || {};
+  const tpl = normalizeSurveyTemplate(templates[currentSurveyKey], currentSurveyKey, currentLang);
+  const activeId = tpl.activeProfile;
+  if (activeId === BASE_PROFILE_ID || !tpl.profiles[activeId]) return;
+
+  const deletedName = tpl.profiles[activeId].name;
+  delete tpl.profiles[activeId];
+  tpl.activeProfile = BASE_PROFILE_ID;
+  templates[currentSurveyKey] = tpl;
+
+  await chrome.storage.local.set({ [STORAGE_KEYS.TEMPLATES]: templates });
+  setStatus(t().profileDeleted(deletedName), 'ok');
+  await renderState();
+});
+
 document.getElementById('btnCapture').addEventListener('click', async () => {
   const res = await sendToTab({ type: 'SM_CAPTURE' });
   if (res?.ok) {
-    setStatus(t().capturedOk(res.capturedCount, res.totalFields), 'ok');
+    setStatus(t().capturedOk(res.capturedCount, res.profileName, res.totalFields), 'ok');
     await renderState();
   }
 });
@@ -257,20 +315,20 @@ document.getElementById('btnFill').addEventListener('click', async () => {
 document.getElementById('btnSaveRecords').addEventListener('click', async () => {
   const raw = recordsInputEl.value;
   await chrome.storage.local.set({
-    [STORAGE_KEY_RECORDS]: { raw, index: 0 }
+    [STORAGE_KEYS.RECORDS]: { raw, index: 0 }
   });
   setStatus(t().recordsSaved, 'ok');
   await renderState();
 });
 
 const stepRecord = async (delta) => {
-  const data = await chrome.storage.local.get(STORAGE_KEY_RECORDS);
-  const state = data[STORAGE_KEY_RECORDS] || { raw: '', index: 0 };
+  const data = await chrome.storage.local.get(STORAGE_KEYS.RECORDS);
+  const state = data[STORAGE_KEYS.RECORDS] || { raw: '', index: 0 };
   const rows = parseRecordRows(state.raw);
   if (rows.length === 0) return;
   const nextIdx = (state.index + delta + rows.length) % rows.length;
   await chrome.storage.local.set({
-    [STORAGE_KEY_RECORDS]: { ...state, index: nextIdx }
+    [STORAGE_KEYS.RECORDS]: { ...state, index: nextIdx }
   });
   await renderState();
 };
@@ -279,22 +337,26 @@ document.getElementById('btnPrevRecord').addEventListener('click', () => stepRec
 document.getElementById('btnNextRecord').addEventListener('click', () => stepRecord(1));
 
 document.getElementById('btnToggleBar').addEventListener('click', async () => {
-  const data = await chrome.storage.local.get(STORAGE_KEY_UI);
-  const current = data[STORAGE_KEY_UI] || { showFloatingBar: true };
+  const data = await chrome.storage.local.get(STORAGE_KEYS.UI);
+  const current = data[STORAGE_KEYS.UI] || { showFloatingBar: true };
   const nextVal = current.showFloatingBar === false;
   await chrome.storage.local.set({
-    [STORAGE_KEY_UI]: { ...current, showFloatingBar: nextVal }
+    [STORAGE_KEYS.UI]: { ...current, showFloatingBar: nextVal }
   });
   setStatus(nextVal ? t().barOn : t().barOff, 'ok');
 });
 
 document.getElementById('btnClearTemplate').addEventListener('click', async () => {
   if (!currentSurveyKey) return;
-  const data = await chrome.storage.local.get(STORAGE_KEY_TEMPLATES);
-  const templates = data[STORAGE_KEY_TEMPLATES] || {};
-  delete templates[currentSurveyKey];
-  await chrome.storage.local.set({ [STORAGE_KEY_TEMPLATES]: templates });
-  setStatus(t().templateCleared, 'ok');
+  const data = await chrome.storage.local.get(STORAGE_KEYS.TEMPLATES);
+  const templates = data[STORAGE_KEYS.TEMPLATES] || {};
+  const tpl = normalizeSurveyTemplate(templates[currentSurveyKey], currentSurveyKey, currentLang);
+  const activeId = tpl.activeProfile;
+  const name = tpl.profiles[activeId]?.name || t().baseProfileName;
+  tpl.profiles[activeId].fields = {};
+  templates[currentSurveyKey] = tpl;
+  await chrome.storage.local.set({ [STORAGE_KEYS.TEMPLATES]: templates });
+  setStatus(t().templateCleared(name), 'ok');
   await renderState();
 });
 

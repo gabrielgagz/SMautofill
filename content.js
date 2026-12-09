@@ -1,40 +1,15 @@
 (() => {
+  const {
+    BASE_PROFILE_ID,
+    STORAGE_KEYS,
+    I18N,
+    getLang,
+    parseRecordRows,
+    normalizeSurveyTemplate,
+    getMergedFields
+  } = window.SMAutofillShared;
+
   const BAR_HOST_ID = 'sm-autofill-host';
-  const STORAGE_KEY_TEMPLATES = 'sm_autofill_templates_v1';
-  const STORAGE_KEY_RECORDS = 'sm_autofill_records_v1';
-  const STORAGE_KEY_UI = 'sm_autofill_ui_v1';
-
-  const I18N = {
-    en: {
-      fillBtn: 'Autofill',
-      capBtn: 'Capture',
-      hideTitle: 'Hide floating bar',
-      noTemplate: 'No saved template for this survey. Fill out the page and click "Capture".',
-      filledMsg: (n) => `Filled ${n} field(s). Review the values and advance manually.`,
-      capturedMsg: (n) => `Captured ${n} field(s) on this page.`,
-      defaultRadio: 'Single choice',
-      defaultCheckbox: 'Checkbox',
-      defaultSelect: (i) => `Dropdown ${i}`,
-      defaultText: (i) => `Text ${i}`
-    },
-    es: {
-      fillBtn: 'Autocompletar',
-      capBtn: 'Capturar',
-      hideTitle: 'Ocultar barra',
-      noTemplate: 'No hay plantilla guardada para esta encuesta. Completá la página y tocá "Capturar".',
-      filledMsg: (n) => `Completados ${n} campo(s). Revisá los datos y avanzá manualmente.`,
-      capturedMsg: (n) => `Capturados ${n} campo(s) de esta página.`,
-      defaultRadio: 'Opción única',
-      defaultCheckbox: 'Casilla',
-      defaultSelect: (i) => `Desplegable ${i}`,
-      defaultText: (i) => `Texto ${i}`
-    }
-  };
-
-  const getLang = (uiState) => {
-    if (uiState?.lang === 'es' || uiState?.lang === 'en') return uiState.lang;
-    return navigator.language?.toLowerCase().startsWith('es') ? 'es' : 'en';
-  };
 
   const normalize = (str) =>
     String(str || '')
@@ -262,36 +237,33 @@
 
   async function loadStorage() {
     const data = await chrome.storage.local.get([
-      STORAGE_KEY_TEMPLATES,
-      STORAGE_KEY_RECORDS,
-      STORAGE_KEY_UI
+      STORAGE_KEYS.TEMPLATES,
+      STORAGE_KEYS.RECORDS,
+      STORAGE_KEYS.UI
     ]);
     return {
-      templates: data[STORAGE_KEY_TEMPLATES] || {},
-      recordsState: data[STORAGE_KEY_RECORDS] || { raw: '', index: 0 },
-      uiState: data[STORAGE_KEY_UI] || { showFloatingBar: true }
+      templates: data[STORAGE_KEYS.TEMPLATES] || {},
+      recordsState: data[STORAGE_KEYS.RECORDS] || { raw: '', index: 0 },
+      uiState: data[STORAGE_KEYS.UI] || { showFloatingBar: true }
     };
-  }
-
-  function parseRecordRows(raw) {
-    return String(raw || '')
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => line.split(';').map((col) => col.trim()));
   }
 
   async function captureCurrentPage() {
     const surveyKey = getSurveyKey();
     const { templates, uiState } = await loadStorage();
-    const t = I18N[getLang(uiState)];
-    const descriptors = buildInputDescriptors(t);
-    const existing = templates[surveyKey] || { fields: {} };
-    const fields = { ...(existing.fields || {}) };
+    const lang = getLang(uiState);
+    const t = I18N[lang];
+    const surveyTpl = normalizeSurveyTemplate(templates[surveyKey], surveyKey, lang);
+    const profileId = surveyTpl.activeProfile;
+    const profile = surveyTpl.profiles[profileId];
+    const baseFields = surveyTpl.profiles[BASE_PROFILE_ID]?.fields || {};
+    const fields = { ...(profile.fields || {}) };
 
+    const descriptors = buildInputDescriptors(t);
     let capturedCount = 0;
+
     for (const d of descriptors) {
-      const prev = fields[d.key];
+      const prev = fields[d.key] || (profileId !== BASE_PROFILE_ID ? baseFields[d.key] : null);
       const variableCol = prev?.variableCol || '';
 
       if (d.kind === 'radio') {
@@ -331,7 +303,8 @@
         };
         capturedCount++;
       } else {
-        if (!d.hasValue && !variableCol) continue;
+        const baseHasText = profileId !== BASE_PROFILE_ID && String(baseFields[d.key]?.value || '').trim() !== '';
+        if (!d.hasValue && !variableCol && !baseHasText) continue;
         fields[d.key] = {
           key: d.key,
           kind: 'text',
@@ -344,29 +317,37 @@
       }
     }
 
-    templates[surveyKey] = {
-      surveyKey,
+    surveyTpl.profiles[profileId] = {
+      ...profile,
       updatedAt: new Date().toISOString(),
       fields
     };
+    templates[surveyKey] = surveyTpl;
 
-    await chrome.storage.local.set({ [STORAGE_KEY_TEMPLATES]: templates });
+    await chrome.storage.local.set({ [STORAGE_KEYS.TEMPLATES]: templates });
     await refreshFloatingBar();
+
+    const mergedTotal = Object.keys(getMergedFields(surveyTpl, profileId)).length;
     return {
       ok: true,
       capturedCount,
-      totalFields: Object.keys(fields).length,
-      message: t.capturedMsg(capturedCount)
+      profileName: profile.name,
+      totalFields: mergedTotal,
+      message: t.capturedBarMsg(capturedCount, profile.name)
     };
   }
 
   async function fillCurrentPage() {
     const surveyKey = getSurveyKey();
     const { templates, recordsState, uiState } = await loadStorage();
-    const t = I18N[getLang(uiState)];
-    const saved = templates[surveyKey];
+    const lang = getLang(uiState);
+    const t = I18N[lang];
+    const surveyTpl = normalizeSurveyTemplate(templates[surveyKey], surveyKey, lang);
+    const profileId = surveyTpl.activeProfile;
+    const profileName = surveyTpl.profiles[profileId]?.name || t.baseProfileName;
+    const fieldsMap = getMergedFields(surveyTpl, profileId);
 
-    if (!saved || !saved.fields || Object.keys(saved.fields).length === 0) {
+    if (Object.keys(fieldsMap).length === 0) {
       return {
         ok: false,
         filledCount: 0,
@@ -379,7 +360,6 @@
     const currentRecord = records[activeIdx] || null;
 
     const descriptors = buildInputDescriptors(t);
-    const fieldsMap = saved.fields;
     let filledCount = 0;
 
     for (const d of descriptors) {
@@ -447,7 +427,7 @@
     return {
       ok: true,
       filledCount,
-      message: t.filledMsg(filledCount)
+      message: t.filledMsg(filledCount, profileName)
     };
   }
 
@@ -499,6 +479,17 @@
         .mini { padding: 4px 7px; font-size: 11px; background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
         .close { background: transparent; color: #64748b; padding: 4px 6px; margin-left: auto; }
         .close:hover { color: #0f172a; background: #f1f5f9; }
+        select {
+          width: 100%;
+          font-family: inherit;
+          font-size: 11px;
+          font-weight: 600;
+          padding: 4px 6px;
+          border-radius: 7px;
+          border: 1px solid #cbd5e1;
+          background: #f8fafc;
+          color: #0f172a;
+        }
         .record {
           font-size: 11px;
           font-weight: 600;
@@ -521,6 +512,9 @@
           <button class="fill" id="smFill">Autofill</button>
           <button class="cap" id="smCap">Capture</button>
           <button class="close" id="smHide" title="Hide floating bar">✕</button>
+        </div>
+        <div class="row" id="smProfileRow" style="display:none;">
+          <select id="smProfileSelect"></select>
         </div>
         <div class="row" id="smRecordRow" style="display:none;">
           <button class="mini" id="smPrev">◀</button>
@@ -557,8 +551,20 @@
     shadow.getElementById('smHide').addEventListener('click', async () => {
       const { uiState } = await loadStorage();
       await chrome.storage.local.set({
-        [STORAGE_KEY_UI]: { ...uiState, showFloatingBar: false }
+        [STORAGE_KEYS.UI]: { ...uiState, showFloatingBar: false }
       });
+    });
+
+    shadow.getElementById('smProfileSelect').addEventListener('change', async (e) => {
+      const surveyKey = getSurveyKey();
+      const { templates, uiState } = await loadStorage();
+      const lang = getLang(uiState);
+      const surveyTpl = normalizeSurveyTemplate(templates[surveyKey], surveyKey, lang);
+      if (surveyTpl.profiles[e.target.value]) {
+        surveyTpl.activeProfile = e.target.value;
+        templates[surveyKey] = surveyTpl;
+        await chrome.storage.local.set({ [STORAGE_KEYS.TEMPLATES]: templates });
+      }
     });
 
     const stepRecord = async (delta) => {
@@ -567,7 +573,7 @@
       if (rows.length === 0) return;
       const nextIdx = (recordsState.index + delta + rows.length) % rows.length;
       await chrome.storage.local.set({
-        [STORAGE_KEY_RECORDS]: { ...recordsState, index: nextIdx }
+        [STORAGE_KEYS.RECORDS]: { ...recordsState, index: nextIdx }
       });
     };
 
@@ -579,7 +585,7 @@
   }
 
   async function refreshFloatingBar() {
-    const { recordsState, uiState } = await loadStorage();
+    const { templates, recordsState, uiState } = await loadStorage();
     const shouldShow = uiState.showFloatingBar !== false;
     const existing = document.getElementById(BAR_HOST_ID);
 
@@ -591,10 +597,31 @@
     const host = ensureFloatingBar();
     host.style.display = 'block';
 
-    const t = I18N[getLang(uiState)];
+    const lang = getLang(uiState);
+    const t = I18N[lang];
     barRefs.shadow.getElementById('smFill').textContent = t.fillBtn;
     barRefs.shadow.getElementById('smCap').textContent = t.capBtn;
     barRefs.shadow.getElementById('smHide').title = t.hideTitle;
+
+    const surveyKey = getSurveyKey();
+    const surveyTpl = normalizeSurveyTemplate(templates[surveyKey], surveyKey, lang);
+    const profileList = Object.values(surveyTpl.profiles);
+    const profileRow = barRefs.shadow.getElementById('smProfileRow');
+    const profileSelect = barRefs.shadow.getElementById('smProfileSelect');
+
+    if (profileList.length > 1) {
+      profileRow.style.display = 'flex';
+      profileSelect.innerHTML = '';
+      for (const prof of profileList) {
+        const opt = document.createElement('option');
+        opt.value = prof.id;
+        opt.textContent = prof.name;
+        profileSelect.appendChild(opt);
+      }
+      profileSelect.value = surveyTpl.activeProfile;
+    } else {
+      profileRow.style.display = 'none';
+    }
 
     const records = parseRecordRows(recordsState.raw);
     const recordRow = barRefs.shadow.getElementById('smRecordRow');

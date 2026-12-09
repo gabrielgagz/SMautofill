@@ -8,7 +8,7 @@
     body {
       margin: 0;
       padding: 14px;
-      width: 380px;
+      width: 390px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: #f8fafc;
       color: #0f172a;
@@ -37,7 +37,7 @@
       display: flex;
       align-items: center;
       gap: 6px;
-      shrink: 0;
+      flex-shrink: 0;
     }
     .badge {
       font-size: 10px;
@@ -86,6 +86,47 @@
       color: #475569;
       margin: 0 0 8px 0;
     }
+    .profile-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .profile-select {
+      flex: 1;
+      min-width: 0;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 8px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    .new-profile-row {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .new-profile-row.visible {
+      display: flex;
+    }
+    .text-input {
+      flex: 1;
+      min-width: 0;
+      font-family: inherit;
+      font-size: 12px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      color: #0f172a;
+    }
+    .text-input:focus {
+      outline: none;
+      border-color: #128c7e;
+    }
     .btn-row {
       display: flex;
       gap: 8px;
@@ -100,30 +141,33 @@
       transition: background 0.15s, transform 0.1s;
     }
     button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-primary {
       flex: 1;
       background: #128c7e;
       color: #ffffff;
     }
-    .btn-primary:hover { background: #0e7065; }
+    .btn-primary:hover:not(:disabled) { background: #0e7065; }
     .btn-secondary {
       flex: 1;
       background: #f1f5f9;
       color: #1e293b;
       border: 1px solid #cbd5e1;
     }
-    .btn-secondary:hover { background: #e2e8f0; }
+    .btn-secondary:hover:not(:disabled) { background: #e2e8f0; }
     .btn-sm {
-      padding: 5px 9px;
+      flex: 0 0 auto;
+      padding: 6px 9px;
       font-size: 11px;
       border-radius: 7px;
     }
     .btn-danger {
+      flex: 0 0 auto;
       background: #fff1f2;
       color: #be123c;
       border: 1px solid #fecdd3;
     }
-    .btn-danger:hover { background: #ffe4e6; }
+    .btn-danger:hover:not(:disabled) { background: #ffe4e6; }
     .status {
       margin-top: 8px;
       font-size: 11px;
@@ -139,7 +183,7 @@
     .status.err { background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; }
     textarea {
       width: 100%;
-      min-height: 76px;
+      min-height: 74px;
       padding: 8px;
       border: 1px solid #cbd5e1;
       border-radius: 8px;
@@ -155,7 +199,7 @@
     .helper {
       font-size: 11px;
       color: #64748b;
-      margin: 6px 0 8px 0;
+      margin: 6px 0 0 0;
       line-height: 1.35;
     }
     .fields-list {
@@ -179,6 +223,11 @@
       min-width: 0;
       flex: 1;
     }
+    .field-label-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
     .field-label {
       font-size: 11px;
       font-weight: 700;
@@ -186,6 +235,15 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+    .inherited-tag {
+      font-size: 9px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #475569;
+      flex-shrink: 0;
     }
     .field-val {
       font-size: 11px;
@@ -239,15 +297,23 @@
   </div>
 
   <div class="card">
-    <p class="card-title" id="secTemplateTitle">1. Current page template</p>
+    <p class="card-title" id="secTemplateTitle">1. Profile &amp; current page template</p>
+    <div class="profile-row">
+      <select id="profileSelect" class="profile-select"></select>
+      <button id="btnAddProfile" class="btn-secondary btn-sm" type="button">+ Profile</button>
+      <button id="btnDeleteProfile" class="btn-danger btn-sm" type="button" title="Delete profile">✕</button>
+    </div>
+    <div id="newProfileRow" class="new-profile-row">
+      <input id="newProfileName" class="text-input" type="text" maxlength="40" />
+      <button id="btnCreateProfile" class="btn-primary btn-sm" type="button">Create</button>
+      <button id="btnCancelProfile" class="btn-secondary btn-sm" type="button">Cancel</button>
+    </div>
     <div class="btn-row">
-      <button id="btnCapture" class="btn-secondary" type="button">Capture answers</button>
+      <button id="btnCapture" class="btn-secondary" type="button">Capture</button>
       <button id="btnFill" class="btn-primary" type="button">Autofill</button>
     </div>
     <div id="statusMsg" class="status"></div>
-    <p class="helper" id="templateHelper">
-      Fill out the page manually once and click <strong>Capture answers</strong>. On subsequent entries click <strong>Autofill</strong> and review before advancing or submitting.
-    </p>
+    <p class="helper" id="templateHelper"></p>
   </div>
 
   <div class="card">
@@ -263,15 +329,16 @@
 
   <div class="card">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-      <p class="card-title" style="margin:0;"><span id="secFieldsLabel">3. Saved fields</span> (<span id="fieldsCount">0</span>)</p>
+      <p class="card-title" style="margin:0;"><span id="secFieldsLabel">3. Active fields</span> (<span id="fieldsCount">0</span>)</p>
       <div style="display:flex;gap:6px;">
         <button id="btnToggleBar" class="btn-secondary btn-sm" type="button">Floating bar</button>
-        <button id="btnClearTemplate" class="btn-danger btn-sm" type="button">Clear</button>
+        <button id="btnClearTemplate" class="btn-danger btn-sm" type="button">Clear profile</button>
       </div>
     </div>
     <div id="fieldsList" class="fields-list"></div>
   </div>
 
+  <script src="shared.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
